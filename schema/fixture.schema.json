@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/binharold/statereplay/schema/fixture.schema.json",
+  "title": "StateReplay fixture",
+  "description": "Initial token state, probes to compare in every phase, and steps to replay on both deployments.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "balances",
+    "probes"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "balances": {
+      "description": "Account name → balance. These names form the fixture inventory.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/account"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/amount"
+      }
+    },
+    "allowances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "owner",
+          "spender",
+          "amount"
+        ],
+        "properties": {
+          "owner": {
+            "$ref": "#/$defs/account"
+          },
+          "spender": {
+            "$ref": "#/$defs/account"
+          },
+          "amount": {
+            "$ref": "#/$defs/amount"
+          }
+        }
+      }
+    },
+    "probes": {
+      "description": "Reads compared after migration and after every step.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/skip"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "call",
+              "args"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id",
+                "not": {
+                  "const": "receipt"
+                }
+              },
+              "call": {
+                "type": "string",
+                "examples": [
+                  "balance_of",
+                  "allowance",
+                  "total_supply"
+                ]
+              },
+              "args": {
+                "description": "Account references such as \"@alice\".",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/accountRef"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "steps": {
+      "description": "Calls replayed on both deployments, in order.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/skip"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "caller",
+              "call",
+              "args"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id",
+                "not": {
+                  "const": "after-migration"
+                }
+              },
+              "caller": {
+                "$ref": "#/$defs/account"
+              },
+              "call": {
+                "type": "string",
+                "examples": [
+                  "transfer",
+                  "approve",
+                  "transfer_from"
+                ]
+              },
+              "args": {
+                "description": "Account references such as \"@bob\", then the amount last.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(@[a-zA-Z][a-zA-Z0-9_-]*|0|[1-9][0-9]{0,38})$"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "acceptedDiffs": {
+      "description": "Differences the migration is expected to introduce. They are reported as ACCEPTED and do not fail the run.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "description": "\"after-migration\" or a step id. Omit to match every phase."
+          },
+          "id": {
+            "type": "string",
+            "description": "A probe id, or \"receipt\" together with a step phase."
+          },
+          "reason": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "account": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+    },
+    "amount": {
+      "description": "Unsigned decimal string that fits in a Cairo u128.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,38})$"
+    },
+    "skip": {
+      "description": "A known coverage gap, reported as NOT_CHECKED.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "skip"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "skip": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "accountRef": {
+      "description": "An account from balances, written with a leading @.",
+      "type": "string",
+      "pattern": "^@[a-zA-Z][a-zA-Z0-9_-]*$"
+    }
+  }
+}

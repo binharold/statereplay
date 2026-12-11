@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SCARB_VERSION: 2.22.0
+  DEVNET_VERSION: 0.12.0
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - name: Demo report
+        run: |
+          node bin/statereplay.mjs demo --format markdown >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          node bin/statereplay.mjs demo --broken > /dev/null || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "The broken migration should exit 1, got $status"
+            exit 1
+          fi
+
+  devnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Scarb and Starknet Devnet
+        run: |
+          base=https://github.com
+          curl -fsSL "$base/software-mansion/scarb/releases/download/v$SCARB_VERSION/scarb-v$SCARB_VERSION-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/scarb-v$SCARB_VERSION-x86_64-unknown-linux-gnu/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/devnet"
+          curl -fsSL "$base/0xSpaceShard/starknet-devnet/releases/download/v$DEVNET_VERSION/starknet-devnet-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/devnet"
+          echo "$RUNNER_TEMP/devnet" >> "$GITHUB_PATH"
+      - name: Build and check the Cairo fixture
+        working-directory: contracts
+        run: |
+          scarb fmt --check
+          scarb build
+      - run: npm run test:devnet
+      - name: Rehearsal report
+        run: |
+          node bin/statereplay.mjs devnet examples/token-upgrade.rehearsal.json --plan atomic --quiet
+          # The full run includes plans with expected differences and must exit 1.
+          status=0
+          node bin/statereplay.mjs devnet examples/token-upgrade.rehearsal.json --quiet --format markdown \
+            >> "$GITHUB_STEP_SUMMARY" || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "The example rehearsal should exit 1, got $status"
+            exit 1
+          fi
+          node bin/statereplay.mjs devnet examples/token-upgrade.rehearsal.json --quiet --format html \
+            -o rehearsal-report.html || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rehearsal-report
+          path: rehearsal-report.html

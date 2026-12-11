@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/binharold/statereplay/schema/rehearsal.schema.json",
+  "title": "StateReplay rehearsal spec",
+  "description": "A Starknet migration runbook: contracts to declare, the deployment and setup that build the pre-migration state, migration plans to rehearse, and the probes, steps and storage layout each plan is compared on.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "accounts",
+    "contracts",
+    "deploy",
+    "plans",
+    "probes"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "accounts": {
+      "description": "Names bound, in order, to the node's predeployed accounts. Refer to them as \"@name\".",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/accountName"
+      }
+    },
+    "contracts": {
+      "description": "Contract name → Scarb artifact prefix, relative to this file. \"<prefix>.contract_class.json\" and \"<prefix>.compiled_contract_class.json\" must exist.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "examples": [
+          "../contracts/target/dev/my_package_Token"
+        ]
+      }
+    },
+    "deploy": {
+      "description": "Deploys the contract under test; \"$contract\" then refers to it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "caller"
+      ],
+      "properties": {
+        "contract": {
+          "$ref": "#/$defs/identifier"
+        },
+        "caller": {
+          "$ref": "#/$defs/accountName"
+        },
+        "constructor": {
+          "$ref": "#/$defs/args"
+        }
+      }
+    },
+    "setup": {
+      "description": "Calls that build the pre-migration state. Each must succeed.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/call"
+      }
+    },
+    "plans": {
+      "description": "Plan name → migration transactions, run in order on a copy of the baseline. A plan stops at its first revert. After every transaction but the last, the probes are read on both nodes in a phase named \"after #<n> <call>\".",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/$defs/call"
+        }
+      }
+    },
+    "probes": {
+      "description": "Reads compared after the migration and after every step.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/skip"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "call"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/label",
+                "not": {
+                  "const": "receipt"
+                }
+              },
+              "call": {
+                "$ref": "#/$defs/identifier"
+              },
+              "args": {
+                "$ref": "#/$defs/args"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "steps": {
+      "description": "User transactions replayed on both deployments after the migration.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/skip"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "caller",
+              "call"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/label",
+                "not": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "migration",
+                        "storage",
+                        "after-migration"
+                      ]
+                    },
+                    {
+                      "pattern": "^after #"
+                    }
+                  ]
+                }
+              },
+              "caller": {
+                "$ref": "#/$defs/accountName"
+              },
+              "call": {
+                "$ref": "#/$defs/identifier"
+              },
+              "args": {
+                "$ref": "#/$defs/args"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "caller",
+              "calls"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/label",
+                "not": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "migration",
+                        "storage",
+                        "after-migration"
+                      ]
+                    },
+                    {
+                      "pattern": "^after #"
+                    }
+                  ]
+                }
+              },
+              "caller": {
+                "$ref": "#/$defs/accountName"
+              },
+              "calls": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "items": {
+                  "$ref": "#/$defs/invocation"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "storage": {
+      "description": "The contract's storage layout across versions. Enables the slot-by-slot storage audit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "variables"
+      ],
+      "properties": {
+        "variables": {
+          "description": "Storage variable → number of map keys (0 for a plain variable, 2 for Map<(A, B), V>), or {keys, slots} for values wider than one felt (u256 takes 2 slots).",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/keyCount"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "keys"
+                ],
+                "properties": {
+                  "keys": {
+                    "$ref": "#/$defs/keyCount"
+                  },
+                  "slots": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "moves": {
+          "description": "Variables whose entries the migration must carry over: every non-zero from[k] must equal to[k] afterwards. Variables outside every move must keep their values.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/identifier"
+              },
+              "to": {
+                "$ref": "#/$defs/identifier"
+              }
+            }
+          }
+        },
+        "keys": {
+          "description": "Extra felts that may appear as map keys. Accounts, the contract and every argument already count.",
+          "$ref": "#/$defs/args"
+        }
+      }
+    },
+    "acceptedDiffs": {
+      "description": "Differences a plan is meant to introduce. They are reported as ACCEPTED and do not fail the run.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "description": "\"migration\", \"after #<n> <call>\" (between plan transactions), \"storage\", \"after-migration\" or a step id. Omit to match every phase."
+          },
+          "id": {
+            "type": "string",
+            "description": "A probe id, \"receipt\" with a step phase, a plan call id such as \"#1 upgrade\", or a storage check id."
+          },
+          "reason": {
+            "$ref": "#/$defs/label"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    },
+    "accountName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+    },
+    "keyCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "arg": {
+      "description": "A felt (decimal, 0x hex or a quoted short string such as 'ADMIN'), an account (@alice), the deployed contract ($contract) or a declared class hash ($class:Name).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*|0x[0-9a-fA-F]+|'[\\x20-\\x7e]{0,31}'|@[a-zA-Z][a-zA-Z0-9_-]*|\\$contract|\\$class:[a-zA-Z_][a-zA-Z0-9_]*)$"
+    },
+    "args": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/arg"
+      }
+    },
+    "call": {
+      "description": "A transaction: one call, or a multicall whose calls succeed or revert together.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "caller",
+            "call"
+          ],
+          "properties": {
+            "caller": {
+              "$ref": "#/$defs/accountName"
+            },
+            "call": {
+              "$ref": "#/$defs/identifier"
+            },
+            "args": {
+              "$ref": "#/$defs/args"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "caller",
+            "calls"
+          ],
+          "properties": {
+            "caller": {
+              "$ref": "#/$defs/accountName"
+            },
+            "calls": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "$ref": "#/$defs/invocation"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "skip": {
+      "description": "A known coverage gap, reported as NOT_CHECKED.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "skip"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/label"
+        },
+        "skip": {
+          "$ref": "#/$defs/label"
+        }
+      }
+    },
+    "invocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call"
+      ],
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/identifier"
+        },
+        "args": {
+          "$ref": "#/$defs/args"
+        }
+      }
+    }
+  }
+}

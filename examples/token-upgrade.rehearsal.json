@@ -1,0 +1,62 @@
+{
+  "$schema": "../schema/rehearsal.schema.json",
+  "accounts": ["alice", "bob", "carol"],
+  "contracts": {
+    "TokenV1": "../contracts/target/dev/replay_fixture_TokenV1",
+    "TokenV2": "../contracts/target/dev/replay_fixture_TokenV2"
+  },
+  "deploy": {"contract": "TokenV1", "caller": "alice", "constructor": ["@alice", "100"]},
+  "setup": [
+    {"caller": "alice", "call": "approve", "args": ["@bob", "30"]}
+  ],
+  "plans": {
+    "atomic": [
+      {"caller": "alice", "calls": [
+        {"call": "upgrade", "args": ["$class:TokenV2"]},
+        {"call": "migrate_balances", "args": ["3", "@alice", "@bob", "@carol"]},
+        {"call": "migrate_allowances", "args": ["1", "@alice", "@bob"]}
+      ]}
+    ],
+    "sequential": [
+      {"caller": "alice", "call": "upgrade", "args": ["$class:TokenV2"]},
+      {"caller": "alice", "call": "migrate_balances", "args": ["3", "@alice", "@bob", "@carol"]},
+      {"caller": "alice", "call": "migrate_allowances", "args": ["1", "@alice", "@bob"]}
+    ],
+    "forgets-allowances": [
+      {"caller": "alice", "calls": [
+        {"call": "upgrade", "args": ["$class:TokenV2"]},
+        {"call": "migrate_balances", "args": ["3", "@alice", "@bob", "@carol"]}
+      ]}
+    ],
+    "wrong-admin": [
+      {"caller": "bob", "call": "upgrade", "args": ["$class:TokenV2"]}
+    ]
+  },
+  "probes": [
+    {"id": "balance(alice)", "call": "balance_of", "args": ["@alice"]},
+    {"id": "balance(carol)", "call": "balance_of", "args": ["@carol"]},
+    {"id": "total_supply()", "call": "total_supply", "args": []},
+    {"id": "version()", "call": "version", "args": []}
+  ],
+  "steps": [
+    {"id": "spend", "caller": "bob", "call": "transfer_from", "args": ["@alice", "@carol", "10"]},
+    {"id": "transfer", "caller": "alice", "call": "transfer", "args": ["@carol", "2"]}
+  ],
+  "storage": {
+    "variables": {
+      "admin": 0,
+      "supply": 0,
+      "balances": 1,
+      "allowances": 2,
+      "ledger": 1,
+      "approvals": 2
+    },
+    "moves": [
+      {"from": "balances", "to": "ledger"},
+      {"from": "allowances", "to": "approvals"}
+    ]
+  },
+  "acceptedDiffs": [
+    {"id": "version()", "reason": "TokenV2 adds version(); TokenV1 has no such entrypoint"}
+  ]
+}

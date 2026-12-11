@@ -1,17 +1,33 @@
 {
   "name": "statereplay",
-  "version": "0.1.0",
+  "version": "0.3.0",
+  "description": "Migration rehearsal for Starknet contracts: replay calls before and after a class upgrade and audit every storage slot the migration had to move.",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "statereplay": "bin/statereplay.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./starknet": "./src/starknet/index.mjs"
+  },
   "scripts": {
-    "test": "node --test",
-    "demo": "node src/cli.mjs",
-    "test:devnet": "node scripts/devnet.mjs"
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" \"test/*.test.mjs\"",
+    "test:devnet": "node --test --test-concurrency=1 \"test/devnet/*.test.mjs\"",
+    "typecheck": "tsc -p .",
+    "check": "npm run typecheck && npm test",
+    "demo": "node bin/statereplay.mjs demo",
+    "rehearse": "node bin/statereplay.mjs devnet examples/token-upgrade.rehearsal.json"
   },
   "dependencies": {
     "starknet": "10.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
   }
 }
