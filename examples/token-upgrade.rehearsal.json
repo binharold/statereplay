@@ -57,6 +57,10 @@
     ]
   },
   "acceptedDiffs": [
-    {"id": "version()", "reason": "TokenV2 adds version(); TokenV1 has no such entrypoint"}
+    {
+      "id": "version()",
+      "expected": {"before": "REVERT: entrypoint not found", "after": "2"},
+      "reason": "TokenV2 adds version(); TokenV1 has no such entrypoint"
+    }
   ]
 }

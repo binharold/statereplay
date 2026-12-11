@@ -156,6 +156,12 @@
           },
           "reason": {
             "$ref": "#/$defs/id"
+          },
+          "expected": {
+            "type": "object",
+            "required": ["before", "after"],
+            "additionalProperties": false,
+            "properties": {"before": {}, "after": {}}
           }
         }
       }

@@ -83,6 +83,17 @@ describe('accepted diffs', () => {
     assert.deepEqual(report.unusedAcceptedDiffs.map(e => e.reason), ['wildcard']);
   });
 
+  test('a mismatched scoped value cannot fall back to a global exemption', async () => {
+    const id = 'allowance(alice,bob)';
+    const acceptedDiffs = [
+      {id, reason: 'wildcard'},
+      {id, phase: 'after-migration', expected: {before: '30', after: '25'}, reason: 'reduced'}
+    ];
+    const report = await rehearse({dropAllowances: true, steps: [], acceptedDiffs});
+    assert.equal(report.status, Status.DIFF);
+    assert.deepEqual(report.unusedAcceptedDiffs, acceptedDiffs);
+  });
+
   test('do not hide other differences', async () => {
     const report = await rehearse({
       dropAllowances: true,

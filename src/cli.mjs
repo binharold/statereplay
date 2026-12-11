@@ -18,6 +18,7 @@ const USAGE = `Usage:
 Options:
       --format <format>  Report format: ${FORMATS.join(', ')} (default: text)
       --json             Shorthand for --format json
+      --strict           Fail on unchecked records or unused accepted differences
   -o, --output <path>    Write the report to a file instead of stdout
   -h, --help             Show this help
 
@@ -34,13 +35,14 @@ Text output is colored on a terminal; set NO_COLOR=1 to turn that off.
 
 Exit codes:
   0  every observed check agrees
-  1  a difference was found, a plan failed, or nothing could be checked
+  1  a difference, a failed plan, no observations, or a strict check failure
   2  invalid input or a run error
 `;
 
 const COMMON_OPTIONS = {
   format: {type: 'string'},
   json: {type: 'boolean', default: false},
+  strict: {type: 'boolean', default: false},
   output: {type: 'string', short: 'o'},
   help: {type: 'boolean', short: 'h', default: false}
 };
@@ -78,7 +80,7 @@ export async function main(argv, io = process) {
     const format = parseFormat(values);
     const env = io.env ?? {};
     const color = format === 'text' && values.output === undefined && colorEnabled(io.stdout, env);
-    const {status, output} = command === 'devnet'
+    const {status, output, reports} = command === 'devnet'
       ? await runDevnet(positionals, values, {format, color}, io)
       : await runDemo(positionals, values, {format, color});
 
@@ -88,7 +90,18 @@ export async function main(argv, io = process) {
       await writeFile(String(values.output), output);
       io.stdout.write(`${status}: report written to ${values.output}\n`);
     }
-    return status === Status.PASS ? ExitCode.SUCCESS : ExitCode.FAILURE;
+    let failed = status !== Status.PASS;
+    if (values.strict) {
+      for (const [name, report] of Object.entries(reports)) {
+        const unchecked = report.summary.NOT_CHECKED;
+        const unused = report.unusedAcceptedDiffs.length;
+        if (unchecked || unused) {
+          io.stderr.write(`statereplay: --strict failed for ${name}: ${unchecked} unchecked, ${unused} unused accepted differences\n`);
+          failed = true;
+        }
+      }
+    }
+    return failed ? ExitCode.FAILURE : ExitCode.SUCCESS;
   } catch (error) {
     io.stderr.write(`statereplay: ${/** @type {Error} */ (error).message}\n`);
     return ExitCode.ERROR;
@@ -140,7 +153,7 @@ async function runDemo(positionals, values, {format, color}) {
     after: createTokenModel(migrateState(fixture, {dropAllowances: values.broken}))
   });
   const title = `StateReplay in-memory demo${values.broken ? ' (broken migration)' : ''}`;
-  return {status: report.status, output: formatReport(report, format, {title, color})};
+  return {status: report.status, output: formatReport(report, format, {title, color}), reports: {demo: report}};
 }
 
 /**
@@ -161,7 +174,7 @@ async function runDevnet(positionals, values, {format, color}, io) {
   const pool = new DevnetPool(values.devnet);
   try {
     const reports = await rehearse(spec, {plans: values.plan, pool, onProgress: values.quiet ? undefined : progress(io)});
-    return {status: overallStatus(Object.values(reports)), output: formatPlanReports(reports, format, {color})};
+    return {status: overallStatus(Object.values(reports)), output: formatPlanReports(reports, format, {color}), reports};
   } finally {
     await pool.close();
   }

@@ -121,6 +121,12 @@ export function parseAcceptedDiffs(check, rows, {phases, ids, openPhases = []}) 
     check(row.phase !== undefined || row.id !== RECEIPT_ID, `${path}.phase`, 'a receipt acceptance must name its step');
     check(isLabel(row.reason), `${path}.reason`, 'expected a non-empty explanation');
     const {phase, id, reason} = row;
-    return phase === undefined ? {id, reason} : {phase, id, reason};
+    const entry = phase === undefined ? {id, reason} : {phase, id, reason};
+    if (!Object.hasOwn(row, 'expected')) return entry;
+    const {expected} = row;
+    check(isObject(expected) && Object.hasOwn(expected, 'before') && Object.hasOwn(expected, 'after'),
+      `${path}.expected`, 'expected both before and after values');
+    checkKeys(check, expected, ['before', 'after'], `${path}.expected`);
+    return {...entry, expected};
   });
 }

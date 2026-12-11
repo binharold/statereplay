@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {isDeepStrictEqual} from 'node:util';
 import {mapConcurrent} from '../core/concurrency.mjs';
-import {DEFAULT_CONCURRENCY, compareReplay, invocationsOf} from '../core/replay.mjs';
+import {DEFAULT_CONCURRENCY, compareReplay, invocationsOf, matchingAcceptance} from '../core/replay.mjs';
 import {accountRef} from '../core/validation.mjs';
 import {createStarknetAdapter} from './adapter.mjs';
 import {DevnetPool} from './devnet.mjs';
@@ -293,10 +293,10 @@ export class Rehearsal {
  * @param {import('../core/replay.mjs').AcceptedDiff[]} acceptedDiffs
  */
 function describeWindows(windows, transactions, acceptedDiffs) {
-  const accepted = (phase, id) => acceptedDiffs.some(entry => entry.id === id && (entry.phase ?? phase) === phase);
   const reads = windows.reduce((total, {observations}) => total + observations.length, 0);
   const exposed = windows.flatMap(({phase, observations}) => observations
-    .filter(({id, before, after}) => !isDeepStrictEqual(before, after) && !accepted(phase, id)));
+    .filter(observation => !isDeepStrictEqual(observation.before, observation.after) &&
+      !matchingAcceptance(acceptedDiffs, phase, observation)));
   const between = `between the plan's ${transactions} transactions`;
   if (exposed.length === 0) return `In flight: all ${reads} reads ${between} match the baseline.`;
   return `In flight: ${exposed.length} of ${reads} reads ${between} differ from the baseline, so users can see ` +

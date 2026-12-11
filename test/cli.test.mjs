@@ -45,6 +45,45 @@ test('unlisted keys stay unchecked and malformed input exits 2', async t => {
   assert.equal((await cli('-f', join(dir, 'absent.json'))).code, ExitCode.ERROR);
 });
 
+test('--strict fails on partial coverage and stale rules while keeping JSON parseable', async t => {
+  const demo = await cli('demo', '--strict', '--json');
+  assert.equal(demo.code, ExitCode.FAILURE);
+  assert.equal(JSON.parse(demo.stdout).summary.NOT_CHECKED, 5);
+  assert.match(demo.stderr, /5 unchecked/);
+  const file = join(await tempDir(t), 'input.json');
+  const data = {balances: {alice: '17'}, probes: [{id: 'supply', call: 'total_supply', args: []}]};
+  await writeFile(file, JSON.stringify(data));
+  assert.equal((await cli('-f', file, '--strict')).code, ExitCode.SUCCESS);
+  await writeFile(file, JSON.stringify({...data, acceptedDiffs: [{id: 'supply', reason: 'rebased'}]}));
+  assert.equal((await cli('-f', file)).code, ExitCode.SUCCESS);
+  const stale = await cli('-f', file, '--strict');
+  assert.equal(stale.code, ExitCode.FAILURE);
+  assert.match(stale.stderr, /1 unused/);
+});
+
+test('the CLI accepts only the specified transition', async t => {
+  const file = join(await tempDir(t), 'input.json');
+  const data = {
+    balances: {alice: '100', bob: '0'},
+    allowances: [{owner: 'alice', spender: 'bob', amount: '30'}],
+    probes: [{id: 'limit', call: 'allowance', args: ['@alice', '@bob']}],
+    acceptedDiffs: [{id: 'limit', reason: 'reset', expected: {before: '30', after: '0'}}]
+  };
+  const run = async () => {
+    await writeFile(file, JSON.stringify(data));
+    return cli('-f', file, '--broken', '--strict', '--json');
+  };
+  const matched = await run();
+  assert.equal(matched.code, ExitCode.SUCCESS);
+  assert.equal(JSON.parse(matched.stdout).summary.ACCEPTED, 1);
+  data.allowances[0].amount = '31';
+  const drift = await run();
+  assert.equal(drift.code, ExitCode.FAILURE);
+  assert.equal(JSON.parse(drift.stdout).summary.DIFF, 1);
+  delete data.acceptedDiffs[0].expected.after;
+  assert.equal((await run()).code, ExitCode.ERROR);
+});
+
 test('--output writes the report and prints a one-line status', async t => {
   const file = join(await tempDir(t), 'report.md');
   const result = await cli('--broken', '--format', 'markdown', '-o', file);

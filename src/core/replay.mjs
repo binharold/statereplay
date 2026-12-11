@@ -52,7 +52,7 @@ export const DEFAULT_CONCURRENCY = 8;
  *   Both methods must throw on infrastructure errors (node down, malformed response),
  *   so those can never be mistaken for an application revert or a match.
  *
- * @typedef {{phase?: string, id: string, reason: string}} AcceptedDiff
+ * @typedef {{phase?: string, id: string, reason: string, expected?: {before: unknown, after: unknown}}} AcceptedDiff
  *   A difference the migration is meant to introduce. Without `phase` it applies to every phase.
  *
  * @typedef {{id: string, before: unknown, after: unknown}} Observation A value read on both sides.
@@ -118,7 +118,7 @@ export async function compareReplay({
   const compare = (phase, id, beforeValue, afterValue) => {
     const observed = {phase, id, before: beforeValue, after: afterValue};
     if (isDeepStrictEqual(beforeValue, afterValue)) return {...observed, status: Status.PASS};
-    const reason = acceptances.match(phase, id);
+    const reason = acceptances.match(phase, observed);
     return reason === undefined
       ? {...observed, status: Status.DIFF}
       : {...observed, status: Status.ACCEPTED, reason};
@@ -172,6 +172,14 @@ function assertAdapter(adapter, name) {
   }
 }
 
+export function matchingAcceptance(entries, phase, {id, before, after}) {
+  const scoped = entries.filter(entry => entry.id === id && entry.phase === phase);
+  const candidates = scoped.length ? scoped : entries.filter(entry => entry.id === id && entry.phase === undefined);
+  const pinned = candidates.filter(entry => Object.hasOwn(entry, 'expected'));
+  if (!pinned.length) return candidates[0];
+  return pinned.find(({expected}) => isDeepStrictEqual(expected, {before, after}));
+}
+
 class Acceptances {
   /** @param {AcceptedDiff[]} entries */
   constructor(entries) {
@@ -184,9 +192,8 @@ class Acceptances {
    * Returns the reason of the matching acceptance, preferring one scoped to `phase`.
    * @returns {string | undefined}
    */
-  match(phase, id) {
-    const hit = this.entries.find(e => e.id === id && e.phase === phase)
-      ?? this.entries.find(e => e.id === id && e.phase === undefined);
+  match(phase, observation) {
+    const hit = matchingAcceptance(this.entries, phase, observation);
     if (!hit) return undefined;
     this.used.add(hit);
     return hit.reason;

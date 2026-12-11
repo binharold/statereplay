@@ -281,13 +281,14 @@ Arrays and `Span<T>` serialize with the length felt first (e.g. `"3", "@alice", 
   "acceptedDiffs": [
     {"phase": "storage", "id": "admin", "reason": "upgrade transfers admin to multisig"},
     {"phase": "after #1 upgrade", "id": "balance(alice)", "reason": "contract is paused during migration"},
-    {"id": "version()", "reason": "v2 adds version()"},
+    {"id": "version()", "expected": {"before": "REVERT: entrypoint not found", "after": "2"}, "reason": "v2 adds version()"},
     {"phase": "spend", "id": "receipt", "reason": "v2 emits an extra event"}
   ]
 }
 ```
 
 - Entries without `phase` apply to every phase; phase-specific entries take precedence over global ones.
+- Add `expected` to pin both normalized values, including JSON types and nested receipt fields. A version of `"3"` in this example produces `DIFF`. Within the selected scope, pinned rules take precedence over broad rules. An exact match on any pinned pair suffices.
 - Spec validation checks every `phase` and `id` statically (including in-flight `after #<n> <call>` phases), turning typos into immediate errors.
 - Any accepted entry that never matched a difference during a completed run is flagged under `unusedAcceptedDiffs` so stale exemptions are cleaned up. (When a plan aborts early in `migration`, unreached phases are not falsely reported as stale.)
 
@@ -302,6 +303,7 @@ statereplay devnet <spec> [options]   Rehearse a migration runbook on local Star
 Options:
       --format <format>  Report format: text, json, markdown, html (default: text)
       --json             Shorthand for --format json
+      --strict           Fail on unchecked records or unused accepted differences
   -o, --output <path>    Write the report to a file instead of stdout
   -h, --help             Show this help
 
@@ -326,8 +328,10 @@ devnet:
 | Exit Code | Meaning |
 | --- | --- |
 | `0` | All observed checks agree (`PASS` / `ACCEPTED` only). |
-| `1` | At least one `DIFF` was found, a plan reverted, or status is `NOT_CHECKED`. |
+| `1` | At least one `DIFF` was found, a plan reverted, status is `NOT_CHECKED`, or a strict check failed. |
 | `2` | Invalid spec/fixture input, CLI usage error, missing artifacts, or Devnet startup/RPC error. |
+
+For CI, run `npm run rehearse -- --plan atomic --strict`. Strict mode checks each plan separately and writes counts to stderr. The report describes observed behavior, so a `PASS` report can still exit 1 for coverage gaps or stale rules. The bundled `npm run demo -- --strict` illustrates this with five skipped checks.
 
 ### Output Formats & Report Schema
 
