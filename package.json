@@ -3,6 +3,24 @@
   "version": "0.3.0",
   "description": "Migration rehearsal for Starknet contracts: replay calls before and after a class upgrade and audit every storage slot the migration had to move.",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/binharold/statereplay.git"
+  },
+  "homepage": "https://github.com/binharold/statereplay#readme",
+  "bugs": {
+    "url": "https://github.com/binharold/statereplay/issues"
+  },
+  "keywords": [
+    "starknet",
+    "cairo",
+    "migration",
+    "upgrade",
+    "storage-audit",
+    "devnet",
+    "differential-testing"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22"
