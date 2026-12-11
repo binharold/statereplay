@@ -20,6 +20,10 @@ export async function compareReplay({before, after, probes, steps}) {
   }
   await inspect('after-migration');
   for (const step of steps) {
+    if (step.skip) {
+      checks.push({phase:step.id, id:'receipt', status:'NOT_CHECKED', reason:step.skip});
+      continue;
+    }
     const [a, b] = await Promise.all([before.execute(step), after.execute(step)]);
     compare(step.id, 'receipt', a, b);
     await inspect(step.id);

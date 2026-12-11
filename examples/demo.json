@@ -1,0 +1,87 @@
+{
+  "balances": {
+    "alice": "100",
+    "bob": "0",
+    "carol": "0"
+  },
+  "allowances": [
+    {
+      "owner": "alice",
+      "spender": "bob",
+      "amount": "30"
+    }
+  ],
+  "probes": [
+    {
+      "id": "balance(alice)",
+      "call": "balance_of",
+      "args": [
+        "alice"
+      ]
+    },
+    {
+      "id": "balance(carol)",
+      "call": "balance_of",
+      "args": [
+        "carol"
+      ]
+    },
+    {
+      "id": "allowance(alice,bob)",
+      "call": "allowance",
+      "args": [
+        "alice",
+        "bob"
+      ]
+    },
+    {
+      "id": "total_supply()",
+      "call": "total_supply",
+      "args": []
+    },
+    {
+      "id": "other mapping keys",
+      "skip": "No inventory outside the fixture."
+    }
+  ],
+  "steps": [
+    {
+      "id": "spend",
+      "caller": "bob",
+      "call": "transfer_from",
+      "args": [
+        "alice",
+        "carol",
+        "10"
+      ]
+    },
+    {
+      "id": "approve",
+      "caller": "alice",
+      "call": "approve",
+      "args": [
+        "bob",
+        "5"
+      ]
+    },
+    {
+      "id": "transfer",
+      "caller": "alice",
+      "call": "transfer",
+      "args": [
+        "carol",
+        "2"
+      ]
+    },
+    {
+      "id": "over-allowance",
+      "caller": "bob",
+      "call": "transfer_from",
+      "args": [
+        "alice",
+        "carol",
+        "6"
+      ]
+    }
+  ]
+}

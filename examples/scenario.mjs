@@ -12,33 +12,36 @@ export const steps = [
   {id: 'over-allowance', caller: 'bob', call: 'transfer_from', args: ['alice', 'carol', '6']}
 ];
 
-export function model({dropAllowance = false} = {}) {
-  const balances = {alice: 100n, carol: 0n};
-  let allowance = dropAllowance ? 0n : 30n;
-  const balance = actor => balances[actor] ?? 0n;
+export function model({dropAllowance = false, balances: initial = {alice:'100',carol:'0'}, allowances = [{owner:'alice',spender:'bob',amount:'30'}]} = {}) {
+  const balances = new Map(Object.entries(initial).map(([name,value]) => [name,BigInt(value)]));
+  const supply = [...balances.values()].reduce((a,b) => a+b,0n);
+  const limits = new Map(allowances.map(row => [row.owner + ':' + row.spender, dropAllowance ? 0n : BigInt(row.amount)]));
+  const balance = actor => balances.get(actor) ?? 0n;
   return {
     async read({call, args}) {
       if (call === 'balance_of') return String(balance(args[0]));
-      if (call === 'allowance') return String(allowance);
-      if (call === 'total_supply') return '100';
+      if (call === 'allowance') return String(limits.get(args.join(':')) ?? 0n);
+      if (call === 'total_supply') return String(supply);
       throw Error('Unknown read: ' + call);
     },
     async execute({call, caller, args}) {
       const amount = BigInt(args.at(-1));
       const revert = reason => ({status: 'REVERT', reason, events: []});
       if (call === 'approve') {
-        allowance = amount;
+        limits.set(caller + ':' + args[0],amount);
         return {status: 'OK', events: [['Approval', caller, args[0], String(amount)]]};
       }
       if (call !== 'transfer' && call !== 'transfer_from') throw Error('Unknown step: ' + call);
       const delegated = call === 'transfer_from';
       const from = delegated ? args[0] : caller;
       const to = delegated ? args[1] : args[0];
+      const key = from + ':' + caller;
+      const allowance = limits.get(key) ?? 0n;
       if (delegated && allowance < amount) return revert('ALLOWANCE');
       if (balance(from) < amount) return revert('BALANCE');
-      if (delegated) allowance -= amount;
-      balances[from] = balance(from) - amount;
-      balances[to] = balance(to) + amount;
+      if (delegated) limits.set(key,allowance - amount);
+      balances.set(from,balance(from) - amount);
+      balances.set(to,balance(to) + amount);
       return {status: 'OK', events: [['Transfer', from, to, String(amount)]]};
     }
   };

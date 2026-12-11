@@ -49,3 +49,15 @@ quantum-resistance proof, or implementation of a Starknet migration standard.
 - [Devnet snapshot API](https://starknet-io.github.io/starknet-devnet/docs/dump-load-restart)
 - [Cairo storage mappings](https://www.starknet.io/cairo-book/ch101-01-01-storage-mappings.html)
 - [StarkWare’s migration research](https://quantum.starkware.co/roadmap?record=C1)
+
+## JSON fixtures
+
+Run `npm run demo -- --fixture examples/demo.json --json`. Edit the named
+balances and owner/spender allowances to set the initial demo state. Amounts
+are unsigned decimal strings. Supply is the sum of the listed balances.
+Each probe has an id, call and args. Each step also names its caller.
+Use the example for supported calls and argument order. Unknown calls,
+unlisted accounts and unlisted allowance pairs produce NOT_CHECKED records.
+Skipped steps make no state changes. Exit 0 means the observed checks agree,
+1 means a difference or no checked observations, and 2 indicates invalid input
+or a run error.
