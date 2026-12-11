@@ -1,0 +1,4 @@
+node_modules/
+contracts/target/
+.env*
+*.dump
